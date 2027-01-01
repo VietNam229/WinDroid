@@ -170,9 +170,13 @@ class FilesActivity : Activity() {
         finish()
     }
 
-    @Deprecated("Only called before Android 13")
-    override fun onBackPressed() = handleBack()
-
+   init {
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                handleBack()
+            }
+        })
+    }
     private fun openWindows(startScreen: Boolean = false) {
         if (startScreen && session.state == Session.State.Running) {
             session.link?.key(0x5B, true)

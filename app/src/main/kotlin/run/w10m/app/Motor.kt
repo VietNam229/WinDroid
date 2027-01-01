@@ -85,4 +85,3 @@ class Motor(context: Context, private var enabled: Boolean) {
         fun exists(context: Context) = vibrator(context).hasVibrator()
     }
 }
-}

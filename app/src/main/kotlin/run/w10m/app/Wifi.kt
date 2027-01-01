@@ -54,23 +54,41 @@ class Wifi(private val context: Context) {
     private var used: Net? = null
     private var networks: ConnectivityManager.NetworkCallback? = null
 
-    private inner class Networks : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
-        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-            if (networks !== this) return
-            val info = capabilities.transportInfo as? WifiInfo ?: return
-            // While nobody sees the app, Android leaves out the name again, of a network that is still the same.
-            val before = used?.name.takeIf { network == this@Wifi.network }
-            this@Wifi.network = network
-            used = Net(name(info) ?: before ?: NAMELESS, security(info), if (info.rssi > -127) info.rssi else -60, info.frequency)
-            say()
+    /** Only from Android 12 on can, and must, a callback ask for the network's name. */
+    private fun networkCallback(): ConnectivityManager.NetworkCallback =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            object : ConnectivityManager.NetworkCallback(ConnectivityManager.NetworkCallback.FLAG_INCLUDE_LOCATION_INFO) {
+                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
+                    changed(this, network, capabilities)
+
+                override fun onLost(network: Network) = lost(this, network)
+            }
+        } else {
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
+                    changed(this, network, capabilities)
+
+                override fun onLost(network: Network) = lost(this, network)
+            }
         }
 
-        override fun onLost(network: Network) {
-            if (networks !== this || network != this@Wifi.network) return
-            this@Wifi.network = null
-            used = null
-            say()
-        }
+    private fun changed(from: ConnectivityManager.NetworkCallback, network: Network, capabilities: NetworkCapabilities) {
+        if (networks !== from) return
+        @Suppress("DEPRECATION")
+        val info = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) capabilities.transportInfo as? WifiInfo else wifi.connectionInfo) ?: return
+        // While nobody sees the app, Android leaves out the name again, of a network that is still the same.
+        val before = used?.name.takeIf { network == this.network }
+        this.network = network
+        val name = name(info) ?: before ?: NAMELESS
+        used = Net(name, security(info, name), if (info.rssi > -127) info.rssi else -60, info.frequency)
+        say()
+    }
+
+    private fun lost(from: ConnectivityManager.NetworkCallback, network: Network) {
+        if (networks !== from || network != this.network) return
+        this.network = null
+        used = null
+        say()
     }
 
     private val broadcasts = object : BroadcastReceiver() {
@@ -166,7 +184,7 @@ class Wifi(private val context: Context) {
     private fun listen() {
         networks?.let(connectivity::unregisterNetworkCallback)
         val wanted = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build()
-        networks = Networks().also { connectivity.registerNetworkCallback(wanted, it, main) }
+        networks = networkCallback().also { connectivity.registerNetworkCallback(wanted, it, main) }
     }
 
     private fun say() {
@@ -207,11 +225,15 @@ class Wifi(private val context: Context) {
         }
     }
 
-    private fun security(info: WifiInfo) = when (info.currentSecurityType) {
-        WifiInfo.SECURITY_TYPE_OPEN, WifiInfo.SECURITY_TYPE_OWE -> 0
-        WifiInfo.SECURITY_TYPE_EAP, WifiInfo.SECURITY_TYPE_EAP_WPA3_ENTERPRISE,
-        WifiInfo.SECURITY_TYPE_EAP_WPA3_ENTERPRISE_192_BIT, WifiInfo.SECURITY_TYPE_PASSPOINT_R1_R2, WifiInfo.SECURITY_TYPE_PASSPOINT_R3 -> 2
-        else -> 1
+    private fun security(info: WifiInfo, name: String): Int {
+        // Android 11 does not say it of the network in use: the list of those around does.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return around().firstOrNull { it.name == name }?.security ?: 1
+        return when (info.currentSecurityType) {
+            WifiInfo.SECURITY_TYPE_OPEN, WifiInfo.SECURITY_TYPE_OWE -> 0
+            WifiInfo.SECURITY_TYPE_EAP, WifiInfo.SECURITY_TYPE_EAP_WPA3_ENTERPRISE,
+            WifiInfo.SECURITY_TYPE_EAP_WPA3_ENTERPRISE_192_BIT, WifiInfo.SECURITY_TYPE_PASSPOINT_R1_R2, WifiInfo.SECURITY_TYPE_PASSPOINT_R3 -> 2
+            else -> 1
+        }
     }
 
     /** Android has it in quotes, or if it is no text, its bytes in hexadecimal digits. */

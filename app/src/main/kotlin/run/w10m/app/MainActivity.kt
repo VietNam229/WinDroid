@@ -379,23 +379,24 @@ class MainActivity : Activity() {
             window.attributes = attrs
         }
 
-        val surface = screen.holder.surface
-       if (surfaceReady && surface.isValid && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val surface = screen.holder.surface
+        if (surfaceReady && surface.isValid) {
             try {
                 // This is interactive content. Zero clears the previous request on a live surface.
-                surface.setFrameRate(
-                    hz.toFloat(),
-                    Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
-                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS
-                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    surface.setFrameRate(
+                        hz.toFloat(),
+                        Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+                        Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS
+                    )
+                } else {
+                    surface.setFrameRate(hz.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+                }
             } catch (_: IllegalStateException) {
                 // A replacement surface gets the current request in surfaceChanged.
             }
         }
-        }
     }
-
-    /** A question for a permission is on the screen: the camera's, the microphone's, or that for the names of Wi-Fi networks. */
     private var asks = false
 
     /** A Windows program wants the camera for the first time. If nobody sees the app then, the question comes when it is seen again. */

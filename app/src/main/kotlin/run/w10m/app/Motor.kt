@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
+import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
 
@@ -72,9 +73,16 @@ class Motor(context: Context, private var enabled: Boolean) {
         /** Should the end never be heard. Windows' programs vibrate for 5 s at most. */
         private const val LONGEST = 10_000L
 
-        private fun vibrator(context: Context) = context.getSystemService(VibratorManager::class.java).defaultVibrator
+        @Suppress("DEPRECATION")
+        private fun vibrator(context: Context): Vibrator =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                context.getSystemService(VibratorManager::class.java).defaultVibrator
+            } else {
+                context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            }
 
         /** Tablets have none: then Windows gets none either, and shows no switches for it. */
         fun exists(context: Context) = vibrator(context).hasVibrator()
     }
+}
 }

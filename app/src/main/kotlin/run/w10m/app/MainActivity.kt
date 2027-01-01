@@ -380,14 +380,18 @@ class MainActivity : Activity() {
         }
 
         val surface = screen.holder.surface
-        if (surfaceReady && surface.isValid) {
+       if (surfaceReady && surface.isValid && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
                 // This is interactive content. Zero clears the previous request on a live surface.
-                surface.setFrameRate(hz.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
-                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS)
+                surface.setFrameRate(
+                    hz.toFloat(),
+                    Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+                    Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS
+                )
             } catch (_: IllegalStateException) {
                 // A replacement surface gets the current request in surfaceChanged.
             }
+        }
         }
     }
 

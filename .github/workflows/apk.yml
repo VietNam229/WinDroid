@@ -98,6 +98,9 @@ jobs:
           # Small Windows overlay binaries (.dll/.exe) under assets/overlay/ are intentional.
           if unzip -l "$APK" | grep -iE '\.w10p$'; then echo "::error::full windows.w10p pack must not be in CI APK"; exit 1; fi
           echo "APK=$PWD/$APK" >> "$GITHUB_ENV"
+      - name: Lint API level
+        continue-on-error: true
+        run: cd app && ./gradlew --no-daemon lintRelease -Pw10m.pack=
 
       - name: Sign and prepare update manifest
         env:

@@ -101,7 +101,10 @@ jobs:
       - name: Lint API level
         continue-on-error: true
         run: cd app && ./gradlew --no-daemon lintRelease -Pw10m.pack=
-
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-release.html
       - name: Sign and prepare update manifest
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}

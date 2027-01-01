@@ -1,9 +1,12 @@
 package run.w10m.app
 
+import android.annotation.TargetApi
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.telephony.AccessNetworkConstants
+import android.telephony.PhoneStateListener
 import android.telephony.ServiceState
 import android.telephony.SignalStrength
 import android.telephony.SubscriptionManager
@@ -61,9 +64,9 @@ class Cellular(private val context: Context, private val main: Handler, private 
     }
 
     private fun replace(i: Int, card: Card?) {
-        cards[i]?.let { it.phone.unregisterTelephonyCallback(it) }
+        cards[i]?.unlisten()
         cards[i] = card
-        card?.let { it.phone.registerTelephonyCallback(main::post, it) }
+        card?.listen()
     }
 
     /** Windows does without the bars on a phone that refuses, or that has only a part of telephony. */
@@ -82,18 +85,52 @@ class Cellular(private val context: Context, private val main: Handler, private 
         said = line
     }
 
-    private inner class Card(val id: Int) : TelephonyCallback(),
-        TelephonyCallback.ServiceStateListener, TelephonyCallback.SignalStrengthsListener {
+    private inner class Card(val id: Int) {
         val phone: TelephonyManager = phones.createForSubscriptionId(id)
         private var service: ServiceState? = null
         private var level = 0
 
-        override fun onServiceStateChanged(state: ServiceState) {
+        /** A TelephonyCallback from Android 12 on, a PhoneStateListener before. */
+        private var listener: Any? = null
+
+        @Suppress("DEPRECATION")
+        fun listen() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val callback = Callback(this)
+                phone.registerTelephonyCallback(main::post, callback)
+                listener = callback
+            } else {
+                val old = object : PhoneStateListener() {
+                    override fun onServiceStateChanged(serviceState: ServiceState?) {
+                        serviceState?.let(::serviceChanged)
+                    }
+
+                    override fun onSignalStrengthsChanged(signalStrength: SignalStrength?) {
+                        signalStrength?.let(::strengthChanged)
+                    }
+                }
+                phone.listen(old, PhoneStateListener.LISTEN_SERVICE_STATE or PhoneStateListener.LISTEN_SIGNAL_STRENGTHS)
+                listener = old
+            }
+        }
+
+        @Suppress("DEPRECATION")
+        fun unlisten() {
+            val current = listener ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                phone.unregisterTelephonyCallback(current as TelephonyCallback)
+            } else {
+                phone.listen(current as PhoneStateListener, PhoneStateListener.LISTEN_NONE)
+            }
+            listener = null
+        }
+
+        fun serviceChanged(state: ServiceState) {
             service = state
             if (this in cards) say()
         }
 
-        override fun onSignalStrengthsChanged(strength: SignalStrength) {
+        fun strengthChanged(strength: SignalStrength) {
             level = strength.level
             if (this in cards) say()
         }
@@ -106,6 +143,13 @@ class Cellular(private val context: Context, private val main: Handler, private 
             val network = phone.networkOperator.orEmpty().takeIf { it.length in 5..6 } ?: "-"
             return "1 ${if (service?.roaming == true) 1 else 0} ${barsOf(level)} $radio $network ${hexOf(phone.networkOperatorName.orEmpty())}"
         }
+    }
+
+    @TargetApi(Build.VERSION_CODES.S)
+    private inner class Callback(private val card: Card) : TelephonyCallback(),
+        TelephonyCallback.ServiceStateListener, TelephonyCallback.SignalStrengthsListener {
+        override fun onServiceStateChanged(serviceState: ServiceState) = card.serviceChanged(serviceState)
+        override fun onSignalStrengthsChanged(signalStrength: SignalStrength) = card.strengthChanged(signalStrength)
     }
 
     companion object {
